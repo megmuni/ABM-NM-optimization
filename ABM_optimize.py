@@ -108,7 +108,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         )
     )
     parser.add_argument(
-        "--xatol", type=float, default=0.5,
+        "--xatol", type=float, default=1e6,
         help=(
             "Nelder-Mead parameter tolerance: converged when every simplex "
             "vertex is within this of the best vertex in EVERY parameter. "
@@ -309,52 +309,34 @@ def error(expected, actual):
         return (expected - actual) ** 2
     return ((expected - actual) / expected) ** 2
 
-def construct_simplex(bounds: np.ndarray, selected_params: list):
+def construct_simplex(bounds: np.ndarray, selected_params: list,
+                      defaults: np.ndarray, step_frac: float = 0.25):
     """
-    Construct a simplex for n selected parameters
-    by perturbing the default values (beginning with the minimums)
-    changing one to a maximum at a time.
+    Build an n+1 point simplex around the default (Mean) values.
 
-    The simplex consists of n+1 points in n-dimensional space.
-    Each point is represented by a list of n values.
-
-    Example:
-    init_simplex = [
-        [2,0,0,2.5,1],
-        [200, 0, 0,2.5,1],
-        [2, 50, 0,2.5,1],
-        [2, 0, 9630,2.5,1],
-        [2,0,0,100,1],
-        [200,50,9639,100,100]
-    ]
+    Vertex 0 is the defaults. Vertex i+1 moves parameter i by step_frac of
+    its range (Upper - Lower), toward whichever bound has more room, so the
+    step stays inside the bounds. Every parameter gets a step proportional
+    to its own range, so wide (coefficients) and narrow (static
+    probabilities, E exponents) parameters are explored comparably.
     """
-    # create list with just the minimums to start
-    # and store the list in init_simplex
-    init_simplex = [[bounds[selected_param][0] for selected_param in selected_params]]
+    x0 = np.array([defaults[p] for p in selected_params], dtype=float)
+    lo = np.array([bounds[p][0] for p in selected_params], dtype=float)
+    hi = np.array([bounds[p][1] for p in selected_params], dtype=float)
 
-    # selectively choose one parameter at a time
-    # to set to the max value
-    for i in range(len(selected_params) - 1):
-        # create a copy of the simplex
-        simplex = init_simplex[0].copy()
-        # set the selected parameter to the maximum
-        simplex[i] = bounds[selected_params[i]][1]
-        # append the new point to the simplex
-        init_simplex.append(simplex)
-
-    # in the last row, set all parameters to the maximum
-    # and append to the simplex
-    simplex = init_simplex[0].copy()
+    simplex = [x0.copy()]
     for i in range(len(selected_params)):
-        simplex[i] = bounds[selected_params[i]][1]
-    init_simplex.append(simplex)
+        step = step_frac * (hi[i] - lo[i])
+        v = x0.copy()
+        # step up if there's room, otherwise step down
+        v[i] = x0[i] + step if x0[i] + step <= hi[i] else x0[i] - step
+        simplex.append(v)
 
     print(f"""
-        Initial simplex:
-        {[[float(value) for value in row] for row in init_simplex]}
+        Initial simplex (around defaults, step = {step_frac} x range):
+        {[[float(value) for value in row] for row in simplex]}
         """)
-
-    return init_simplex
+    return [list(v) for v in simplex]
 
 def formatted_string(Nfeval, x, Y) -> str:
     """
@@ -793,7 +775,7 @@ def run_optimization(
         args, cache,
     )
 
-    initial_simplex = construct_simplex(bounds, params)
+    initial_simplex = construct_simplex(bounds, params, default_values)
     selected_bounds = bounds[np.array(params)]
     selected_defaults = default_values[np.array(params)]
 

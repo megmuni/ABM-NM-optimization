@@ -246,7 +246,7 @@ GPU_MONITOR_PID=""
 if [ "${NO_GPU_MONITOR:-0}" != "1" ]; then
 	nvidia-smi \
 		--query-gpu=timestamp,index,utilization.gpu,memory.used,memory.total \
-		--format=csv -l 60 > output/gpu_usage.csv 2>/dev/null &
+		--format=csv -l 10 > output/gpu_usage.csv 2>/dev/null &
 	GPU_MONITOR_PID=$!
 	echo "GPU monitor started (pid $GPU_MONITOR_PID) -> output/gpu_usage.csv"
 fi

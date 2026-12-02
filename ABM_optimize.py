@@ -435,8 +435,11 @@ def _execute_one(job: dict) -> dict:
         job["param_values"], Path(job["template"]), config_path,
         parameter_names=job["param_names"], condition=job["condition"],
     )
+    # Replicate r uses seed r+1: replicates differ, and every evaluation
+    # sees the same random streams (common random numbers)
     biomarkers = run_ABM(config_path, numticks=NUMTICKS,
-                         workdir=workdir, device=job["device"])
+                         workdir=workdir, device=job["device"],
+                         seed=job["iteration"] + 1)
 
     return {
         "condition": job["condition"],
@@ -686,6 +689,7 @@ def make_objective(
                     f"-- re-running")
                 cached = None
 
+        eval_seconds = 0.0
         if cached is not None:
             errors_by_condition = cached["errors_by_condition"]
             state["cache_hits"] += 1
@@ -693,10 +697,12 @@ def make_objective(
                 f"(total SSE {cached['total_sse']:.6f}) -- skipping "
                 f"{len(conditions) * args.iters} ABM execution(s)")
         else:
+            eval_started = time.time()
             errors_by_condition = run_conditions(
                 conditions, experimental_df, param_values,
                 param_names, nfeval, args,
             )
+            eval_seconds = time.time() - eval_started
 
         # Flatten to the objective vector Y: one entry per target per
         # condition, in (condition, target) order
@@ -745,6 +751,7 @@ def make_objective(
             "errors_by_condition": errors_by_condition,
             "total_sse": total,
             "from_cache": cached is not None,
+            "eval_seconds": eval_seconds,
         })
         state["nfeval"] = nfeval + 1
 

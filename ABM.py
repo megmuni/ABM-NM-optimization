@@ -439,7 +439,8 @@ def prepare_workdir(workdir: Path, extra_files: list[Path] | None = None) -> Pat
 
     return workdir
 
-def run_ABM(config_file: Path, numticks: int = METRICS_NUMTICKS, workdir: Path | None = None, device: int | None = None,) -> Path:
+def run_ABM(config_file: Path, numticks: int = METRICS_NUMTICKS, workdir: Path | None = None, device: int | None = None,
+            seed: int | None = None,) -> Path:
     """
     Run the ABM with a given JSON configuration file.
     """
@@ -465,6 +466,10 @@ def run_ABM(config_file: Path, numticks: int = METRICS_NUMTICKS, workdir: Path |
     env = os.environ.copy()
     if device is not None:
         env["CUDA_VISIBLE_DEVICES"] = str(device)
+
+    # Random seed for this run (read by the ABM as IVDBM_SEED)
+    if seed is not None:
+        env["IVDBM_SEED"] = str(int(seed))
 
     # The config path is resolved before we change directory, so callers
     # can pass a path relative to their own cwd

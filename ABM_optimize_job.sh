@@ -29,7 +29,7 @@
 # 3.5x longer per run. Total executions are
 # (NM evaluations) x (conditions) x (--iters), and --mode separate runs a
 # full optimization per condition. Time one ABM execution with
-# run_ABM_job.sh and multiply before trusting the 23h above.
+# `bash ABM_verify_job.sh --limit 1` and multiply before trusting the walltime above.
 # =========================================
 
 # =========================================

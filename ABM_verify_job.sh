@@ -4,8 +4,8 @@
 # Usage: bash ABM_verify_job.sh [args for ABM_verify.py]
 #
 # Examples:
-#   bash verify_interactive.sh --limit 2          e.g. for a quick test
-#   bash verify_interactive.sh --reps 3
+#   bash ABM_verify_job.sh --limit 2          e.g. for a quick test
+#   bash ABM_verify_job.sh --reps 3
 #
 # This script requests the allocation and runs verification inside it,
 # then exits. You can also control your own interactive job by using the

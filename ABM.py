@@ -133,6 +133,20 @@ def metric_label(metric: dict) -> str:
 # Metric labels, in order and derived from OUTPUT_METRICS
 OUTPUT_METRIC_KEYS = [metric_label(m) for m in OUTPUT_METRICS]
 
+# Output weights for the objective (full rebalancing from round 1 NM errors,
+# high gel; see weights_full_rebalancing.xlsx). Each output contributes
+# equally at the round 1 fit; weights average 1.
+OUTPUT_WEIGHTS = {
+    CELL_VIABILITY_COL: 0.686384,
+    PERCENT_DIFF_COL:   0.974723,
+    AGGRECAN_COL:       0.066101,
+    TOTAL_CELLS_COL:    2.272793,   # fold change (the only fitted Total Cells target)
+}
+
+def target_weight(metric: dict) -> float:
+    """Weight for one fitted target: its own "weight" if given, else its output's."""
+    return metric.get("weight", OUTPUT_WEIGHTS.get(metric["column"], 1.0))
+
 # subset of metrics that ABM_optimize fits: those with experimental data to
 # compare against. Each contributes one squared-error term per condition
 FITTED_METRICS = [m for m in OUTPUT_METRICS if m.get("exp_column")]

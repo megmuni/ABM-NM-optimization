@@ -19,6 +19,7 @@ from ABM import (
     run_ABM,
     extract_output_metrics,
     metric_label,
+    target_weight,
     CONFIG_TEMPLATE,
     SAMPLE_CONFIG_PATH,
     OUTPUT_BIOMARKERS,
@@ -576,11 +577,12 @@ def spec_fingerprint() -> str:
                 "day": t["day"],
                 "column": t["column"],
                 "exp_column": t.get("exp_column"),
+                "weight": target_weight(t),
             }
             for t in TARGETS
         ],
         "numticks": NUMTICKS,
-        "error_mode": "relative",
+        "error_mode": "weighted relative",
         "nonfinite_penalty": NONFINITE_PENALTY,
         "world_size_mm": list(WORLD_SIZE_MM),
         "gel_volume_mm3": GEL_VOLUME_MM3,
@@ -707,7 +709,7 @@ def make_objective(
         # Flatten to the objective vector Y: one entry per target per
         # condition, in (condition, target) order
         Y = np.array([
-            errors_by_condition[condition][metric_label(target)]
+            target_weight(target) * errors_by_condition[condition][metric_label(target)]
             for condition in conditions
             for target in TARGETS
         ])
@@ -983,9 +985,10 @@ Cost estimate before starting:
             "xatol": args.xatol,
             "fatol": args.fatol,
             "numticks": NUMTICKS,
-            "error_mode": "squared relative error",
+            "error_mode": "weighted squared relative error",
             "parallel": args.parallel,
             "fitted_targets": FITTED_METRIC_KEYS,
+            "target_weights": {metric_label(t): target_weight(t) for t in TARGETS},
             "tracked_metrics": [metric_label(m) for m in OUTPUT_METRICS],
         },
         "runs": runs,

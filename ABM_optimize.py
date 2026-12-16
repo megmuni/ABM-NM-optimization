@@ -539,7 +539,16 @@ def run_conditions(
                         (group_name, target["day"] * 24), target["exp_column"]
                     ]
                 )
-                per_target[label].append(error(expected, simulated[label]))
+                sim = simulated[label]
+                if target.get("fit_as_dead"):
+                    # fit % dead (100 - viability); relative error with the
+                    # denominator bounded below at DEAD_FLOOR (% dead), since
+                    # smaller dead fractions are within measurement precision
+                    obs_dead, sim_dead = 100.0 - expected, 100.0 - sim
+                    err = ((obs_dead - sim_dead) / max(obs_dead, DEAD_FLOOR)) ** 2
+                    per_target[label].append(err if np.isfinite(err) else NONFINITE_PENALTY)
+                else:
+                    per_target[label].append(error(expected, sim))
 
         errors_by_condition[condition] = {
             label: float(np.mean(errs)) for label, errs in per_target.items()
@@ -578,6 +587,7 @@ def spec_fingerprint() -> str:
                 "column": t["column"],
                 "exp_column": t.get("exp_column"),
                 "weight": target_weight(t),
+                "fit_as_dead": t.get("fit_as_dead", False),
             }
             for t in TARGETS
         ],
@@ -989,6 +999,7 @@ Cost estimate before starting:
             "parallel": args.parallel,
             "fitted_targets": FITTED_METRIC_KEYS,
             "target_weights": {metric_label(t): target_weight(t) for t in TARGETS},
+            "dead_scale_targets": [metric_label(t) for t in TARGETS if t.get("fit_as_dead")],
             "tracked_metrics": [metric_label(m) for m in OUTPUT_METRICS],
         },
         "runs": runs,

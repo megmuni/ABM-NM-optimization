@@ -59,6 +59,7 @@ NUMTICKS = METRICS_NUMTICKS
 # Relative-error terms are normally ~0.01-1, so this is enormous but
 # finite, just so Nelder-Mead is able to compare it
 NONFINITE_PENALTY = 1e6
+DEAD_FLOOR = 5.0   # % dead; lower bound on the denominator for viability fitted as % dead
 
 SENSITIVITY_DIR = OUTPUT_DIR / "SensitivityAnalysis"
 # ==========================

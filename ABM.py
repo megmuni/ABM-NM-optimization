@@ -74,14 +74,14 @@ OUTPUT_METRICS = [
 
     # Day 1: fitted against experimental data
     {"day": 1, "column": CELL_VIABILITY_COL, "label": "day_1_cell_viability",
-    "exp_column": "small_scaffold_cell_viability", "fit_as_dead": True},
+    "exp_column": "small_scaffold_cell_viability"},
     {"day": 1, "column": PERCENT_DIFF_COL, "label": "day_1_percent_diff",
     "exp_column": "small_scaffold_percent_diff"},
     {"day": 1, "column": AGGRECAN_COL, "label": "day_1_aggrecan"},
 
     # Day 7: fitted against experimental data
     {"day": 7, "column": CELL_VIABILITY_COL, "label": "day_7_cell_viability",
-    "exp_column": "small_scaffold_cell_viability", "fit_as_dead": True},
+    "exp_column": "small_scaffold_cell_viability"},
     {"day": 7, "column": PERCENT_DIFF_COL, "label": "day_7_percent_diff",
     "exp_column": "small_scaffold_percent_diff"},
     {"day": 7, "column": AGGRECAN_COL, "label": "day_7_aggrecan",
@@ -91,7 +91,7 @@ OUTPUT_METRICS = [
 
     # Day 14: fitted against experimental data
     {"day": 14, "column": CELL_VIABILITY_COL, "label": "day_14_cell_viability",
-    "exp_column": "small_scaffold_cell_viability", "fit_as_dead": True},
+    "exp_column": "small_scaffold_cell_viability"},
     {"day": 14, "column": PERCENT_DIFF_COL, "label": "day_14_percent_diff",
     "exp_column": "small_scaffold_percent_diff"},
     {"day": 14, "column": AGGRECAN_COL, "label": "day_14_aggrecan",
@@ -103,7 +103,7 @@ OUTPUT_METRICS = [
     {"day": 21, "column": TOTAL_CELLS_COL, "label": "day_21_fold_change",
     "relative_to_day": 0, "exp_column": "small_scaffold_fold_change"},
     {"day": 21, "column": CELL_VIABILITY_COL, "label": "day_21_cell_viability",
-    "exp_column": "small_scaffold_cell_viability", "fit_as_dead": True},
+    "exp_column": "small_scaffold_cell_viability"},
     {"day": 21, "column": PERCENT_DIFF_COL, "label": "day_21_percent_diff",
     "exp_column": "small_scaffold_percent_diff"},
     {"day": 21, "column": AGGRECAN_COL, "label": "day_21_aggrecan",
@@ -132,20 +132,6 @@ def metric_label(metric: dict) -> str:
 
 # Metric labels, in order and derived from OUTPUT_METRICS
 OUTPUT_METRIC_KEYS = [metric_label(m) for m in OUTPUT_METRICS]
-
-# Output weights for the objective (full rebalancing from round 1 NM errors,
-# high gel; see weights_full_rebalancing.xlsx). Each output contributes
-# equally at the round 1 fit; weights average 1.
-OUTPUT_WEIGHTS = {
-    CELL_VIABILITY_COL: 0.002555,   # fitted as % dead (floor 5); 40% share
-    PERCENT_DIFF_COL:   0.237699,   # 20%
-    AGGRECAN_COL:       0.043886,   # 20%
-    TOTAL_CELLS_COL:    3.715860,   # fold change, 20%
-}
-
-def target_weight(metric: dict) -> float:
-    """Weight for one fitted target: its own "weight" if given, else its output's."""
-    return metric.get("weight", OUTPUT_WEIGHTS.get(metric["column"], 1.0))
 
 # subset of metrics that ABM_optimize fits: those with experimental data to
 # compare against. Each contributes one squared-error term per condition

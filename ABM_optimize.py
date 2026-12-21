@@ -19,7 +19,6 @@ from ABM import (
     run_ABM,
     extract_output_metrics,
     metric_label,
-    target_weight,
     CONFIG_TEMPLATE,
     SAMPLE_CONFIG_PATH,
     OUTPUT_BIOMARKERS,
@@ -59,7 +58,6 @@ NUMTICKS = METRICS_NUMTICKS
 # Relative-error terms are normally ~0.01-1, so this is enormous but
 # finite, just so Nelder-Mead is able to compare it
 NONFINITE_PENALTY = 1e6
-DEAD_FLOOR = 5.0   # % dead; lower bound on the denominator for viability fitted as % dead
 
 SENSITIVITY_DIR = OUTPUT_DIR / "SensitivityAnalysis"
 # ==========================
@@ -540,16 +538,7 @@ def run_conditions(
                         (group_name, target["day"] * 24), target["exp_column"]
                     ]
                 )
-                sim = simulated[label]
-                if target.get("fit_as_dead"):
-                    # fit % dead (100 - viability); relative error with the
-                    # denominator bounded below at DEAD_FLOOR (% dead), since
-                    # smaller dead fractions are within measurement precision
-                    obs_dead, sim_dead = 100.0 - expected, 100.0 - sim
-                    err = ((obs_dead - sim_dead) / max(obs_dead, DEAD_FLOOR)) ** 2
-                    per_target[label].append(err if np.isfinite(err) else NONFINITE_PENALTY)
-                else:
-                    per_target[label].append(error(expected, sim))
+                per_target[label].append(error(expected, simulated[label]))
 
         errors_by_condition[condition] = {
             label: float(np.mean(errs)) for label, errs in per_target.items()
@@ -587,13 +576,11 @@ def spec_fingerprint() -> str:
                 "day": t["day"],
                 "column": t["column"],
                 "exp_column": t.get("exp_column"),
-                "weight": target_weight(t),
-                "fit_as_dead": t.get("fit_as_dead", False),
             }
             for t in TARGETS
         ],
         "numticks": NUMTICKS,
-        "error_mode": "weighted relative",
+        "error_mode": "relative",
         "nonfinite_penalty": NONFINITE_PENALTY,
         "world_size_mm": list(WORLD_SIZE_MM),
         "gel_volume_mm3": GEL_VOLUME_MM3,
@@ -720,7 +707,7 @@ def make_objective(
         # Flatten to the objective vector Y: one entry per target per
         # condition, in (condition, target) order
         Y = np.array([
-            target_weight(target) * errors_by_condition[condition][metric_label(target)]
+            errors_by_condition[condition][metric_label(target)]
             for condition in conditions
             for target in TARGETS
         ])
@@ -996,11 +983,9 @@ Cost estimate before starting:
             "xatol": args.xatol,
             "fatol": args.fatol,
             "numticks": NUMTICKS,
-            "error_mode": "weighted squared relative error",
+            "error_mode": "squared relative error",
             "parallel": args.parallel,
             "fitted_targets": FITTED_METRIC_KEYS,
-            "target_weights": {metric_label(t): target_weight(t) for t in TARGETS},
-            "dead_scale_targets": [metric_label(t) for t in TARGETS if t.get("fit_as_dead")],
             "tracked_metrics": [metric_label(m) for m in OUTPUT_METRICS],
         },
         "runs": runs,

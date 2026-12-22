@@ -58,6 +58,17 @@ AGGRECAN_COL = "Aggrecan (ug)"
 CELL_VIABILITY_COL = "Viability Rate(%)"
 PERCENT_DIFF_COL = "Differentiation (%)"
 
+LIVE_CELLS_COL = "Live Cells"
+DEAD_CELLS_COL = "Dead Cells"   # cumulative, every cell that has died since day 0
+
+# Viability as the LIVE/DEAD assay calculates it. dead cells stop being
+# stainable as serum DNase degrades their DNA, modelled as first-order loss
+# with this half-life. 0.56 d in 10% FBS (Zhou et al. 2011, Biotechnol J
+# 6:513, Fig. 3: 87% PI vs 36% trypan blue viability after 2 d), scaled x10
+# for the 1% FBS culture medium (rate assumed proportional to serum)
+DEAD_CELL_HALF_LIFE_DAYS = 5.6
+CLEARED_VIABILITY_COL = "Viability Cleared(%)"   # derived; see add_cleared_viability
+
 # simulated world size
 WORLD_SIZE_MM = (1, 1, 1)
 WORLD_VOLUME_MM3 = WORLD_SIZE_MM[0] * WORLD_SIZE_MM[1] * WORLD_SIZE_MM[2]
@@ -73,14 +84,14 @@ GEL_VOLUME_MM3 = 60.0
 OUTPUT_METRICS = [
 
     # Day 1: fitted against experimental data
-    {"day": 1, "column": CELL_VIABILITY_COL, "label": "day_1_cell_viability",
+    {"day": 1, "column": CLEARED_VIABILITY_COL, "label": "day_1_cell_viability",
     "exp_column": "small_scaffold_cell_viability"},
     {"day": 1, "column": PERCENT_DIFF_COL, "label": "day_1_percent_diff",
     "exp_column": "small_scaffold_percent_diff"},
     {"day": 1, "column": AGGRECAN_COL, "label": "day_1_aggrecan"},
 
     # Day 7: fitted against experimental data
-    {"day": 7, "column": CELL_VIABILITY_COL, "label": "day_7_cell_viability",
+    {"day": 7, "column": CLEARED_VIABILITY_COL, "label": "day_7_cell_viability",
     "exp_column": "small_scaffold_cell_viability"},
     {"day": 7, "column": PERCENT_DIFF_COL, "label": "day_7_percent_diff",
     "exp_column": "small_scaffold_percent_diff"},
@@ -90,7 +101,7 @@ OUTPUT_METRICS = [
     {"day": 7, "column": TOTAL_CELLS_COL, "label": "day_7_cells"},
 
     # Day 14: fitted against experimental data
-    {"day": 14, "column": CELL_VIABILITY_COL, "label": "day_14_cell_viability",
+    {"day": 14, "column": CLEARED_VIABILITY_COL, "label": "day_14_cell_viability",
     "exp_column": "small_scaffold_cell_viability"},
     {"day": 14, "column": PERCENT_DIFF_COL, "label": "day_14_percent_diff",
     "exp_column": "small_scaffold_percent_diff"},
@@ -102,7 +113,7 @@ OUTPUT_METRICS = [
     # Day 21: fitted against experimental data
     {"day": 21, "column": TOTAL_CELLS_COL, "label": "day_21_fold_change",
     "relative_to_day": 0, "exp_column": "small_scaffold_fold_change"},
-    {"day": 21, "column": CELL_VIABILITY_COL, "label": "day_21_cell_viability",
+    {"day": 21, "column": CLEARED_VIABILITY_COL, "label": "day_21_cell_viability",
     "exp_column": "small_scaffold_cell_viability"},
     {"day": 21, "column": PERCENT_DIFF_COL, "label": "day_21_percent_diff",
     "exp_column": "small_scaffold_percent_diff"},
@@ -110,6 +121,7 @@ OUTPUT_METRICS = [
     "exp_column": "small_scaffold_aggrecan_ug"},
     # Day 21: tracked only
     {"day": 21, "column": TOTAL_CELLS_COL, "label": "day_21_cells"},
+    {"day": 21, "column": CELL_VIABILITY_COL, "label": "day_21_viability_uncleared"},
 ]
 
 # ---------------------------------------------------------------------
@@ -132,6 +144,21 @@ def metric_label(metric: dict) -> str:
 
 # Metric labels, in order and derived from OUTPUT_METRICS
 OUTPUT_METRIC_KEYS = [metric_label(m) for m in OUTPUT_METRICS]
+
+# Output weights for the objective: equal error shares. Each output
+# contributes the same share of the error at the reference point (NM round 2
+# validation runs, high + low gels, viability with dead-cell clearance,
+# corrected fold change); the four weights average 1.
+OUTPUT_WEIGHTS = {
+    CLEARED_VIABILITY_COL: 1.133173,
+    PERCENT_DIFF_COL:      0.018220,
+    AGGRECAN_COL:          0.009655,
+    TOTAL_CELLS_COL:       2.838951,   # fold change
+}
+
+def target_weight(metric: dict) -> float:
+    """Weight for one fitted target: its own "weight" if given, else its output's."""
+    return metric.get("weight", OUTPUT_WEIGHTS.get(metric["column"], 1.0))
 
 # subset of metrics that ABM_optimize fits: those with experimental data to
 # compare against. Each contributes one squared-error term per condition
@@ -357,6 +384,27 @@ def extract_biomarkers_at_day(df: pd.DataFrame, day: int, source: str = "") -> p
         )
     return match.iloc[0]
 
+def add_cleared_viability(df: pd.DataFrame,
+                          half_life_days: float = DEAD_CELL_HALF_LIFE_DAYS) -> pd.DataFrame:
+    """
+    Add CLEARED_VIABILITY_COL: live / (live + dead cells still stainable) x 100.
+    Deaths per tick are the increase in the cumulative DEAD_CELLS_COL; each is
+    then decayed by exp(-ln 2 / (half-life in ticks)) per tick. With an
+    infinite half-life this equals the ABM's own viability column.
+    """
+    dead = df[DEAD_CELLS_COL].to_numpy(dtype=float)
+    live = df[LIVE_CELLS_COL].to_numpy(dtype=float)
+    deaths = np.diff(dead, prepend=0.0)
+    keep = np.exp(-np.log(2) / (half_life_days * TICKS_PER_DAY))
+    present = np.empty_like(dead)
+    acc = 0.0
+    for t, d in enumerate(deaths):
+        acc = acc * keep + d
+        present[t] = acc
+    total = live + present
+    with np.errstate(invalid="ignore", divide="ignore"):
+        df[CLEARED_VIABILITY_COL] = np.where(total > 0, 100.0 * live / total, np.nan)
+    return df
 
 def extract_output_metrics(output_file: Path,
                            metrics: list[dict] | None = None,
@@ -375,6 +423,9 @@ def extract_output_metrics(output_file: Path,
 
     df = pd.read_csv(output_file)
     df.columns = [c.strip() for c in df.columns]
+
+    if CLEARED_VIABILITY_COL not in df.columns and {LIVE_CELLS_COL, DEAD_CELLS_COL} <= set(df.columns):
+        df = add_cleared_viability(df)
 
     missing = sorted({m["column"] for m in metrics} - set(df.columns))
     if missing:
